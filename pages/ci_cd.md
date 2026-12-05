@@ -57,6 +57,7 @@ spec:
     spec:
       repository: <org-or-account>/<repo>
       serviceAccountName: runner-deployer   # required for deploying, see below
+      dockerEnabled: false                  # images are built by BuildKit, see below
       labels:
         - <your-label>
 ---
@@ -164,9 +165,9 @@ request to `guldentech-k8s`, see [Namespaces and limits](/pages/namespaces?id=ma
 
 ## Building images
 
-Runners build with Docker through a privileged Docker-in-Docker helper by default. We're moving to a rootless
-**BuildKit** instead: ask us to set it up for your runner namespace, then set `dockerEnabled: false` on your
-`RunnerDeployment` and give the Buildx step a remote driver. The rest of the workflow stays the same.
+Runners don't run Docker-in-Docker. Images are built by a rootless **BuildKit** daemon: ask us to set it up for your
+runner namespace, set `dockerEnabled: false` on your `RunnerDeployment`, and give the Buildx step a remote driver.
+Jobs that run containers themselves (`docker run`, service containers) need GitHub-hosted runners.
 
 ```yaml
       - uses: docker/setup-buildx-action@v3
@@ -199,6 +200,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          driver: remote
+          endpoint: tcp://buildkitd.<tenant>-buildkit.svc.cluster.local:1234
 
       - name: Log in to Harbor
         uses: docker/login-action@v4
