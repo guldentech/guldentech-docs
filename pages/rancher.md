@@ -1,22 +1,18 @@
-# Rancher
+# Rancher and the CLI
 
 **Open Rancher: [https://console.guldentech.com](https://console.guldentech.com)** and sign in with GitHub.
 
-?> Rancher moved here from `rancher.dropbear-eel.ts.net` in November 2026. If you set up the CLI or downloaded a
-kubeconfig before that, log in again with the new address below, or download a fresh kubeconfig.
+Rancher is the web console for the cluster. You have your own Rancher **project**, and your namespaces live inside it.
+Use the console in your browser, or the Rancher CLI from your terminal.
 
-!> Login only works once you've been onboarded: an admin adds your GitHub account to your own Rancher project. Until
-then, Rancher refuses the login. Email [guldentechjobs@gmail.com](mailto:guldentechjobs@gmail.com) with your GitHub
-username to get set up.
+!> Login only works once you've been onboarded ([Getting started](/pages/getting-started)). Until an admin adds your
+GitHub account to a project, Rancher refuses the login.
 
-Rancher is the web console for the GuldenTech Kubernetes clusters. Each user gets their own Rancher project, and your
-Kubernetes namespaces live inside it. You can use the console in your browser, or work from your terminal
-with the Rancher CLI.
+## Rancher CLI
 
-## Rancher CLI (recommended)
-
-The [Rancher CLI](https://ranchermanager.docs.rancher.com/reference-guides/cli-with-rancher/rancher-cli) logs in
-with an API key and runs `kubectl` through Rancher, so there's no kubeconfig file to download or edit.
+The [Rancher CLI](https://ranchermanager.docs.rancher.com/reference-guides/cli-with-rancher/rancher-cli) logs in with
+an API key and runs `kubectl` through Rancher, so there's no kubeconfig file to download or edit. Every command in this
+guide uses it.
 
 1. Install it: `brew install rancher-cli` on macOS, or download it from the
    [Rancher CLI releases](https://github.com/rancher/cli/releases).
@@ -29,34 +25,36 @@ with an API key and runs `kubectl` through Rancher, so there's no kubeconfig fil
 4. Use it like `kubectl`:
    ```bash
    rancher context current                  # which cluster and project you're on
-   rancher context switch                   # pick a different one
    rancher kubectl get pods -n <namespace>
    rancher kubectl logs deploy/<name> -n <namespace>
-   rancher kubectl apply -f app.yaml -n <namespace>
+   rancher kubectl apply -f app.yaml
    ```
 
 ?> Treat the token like a password. If it leaks, delete it under **Account & API Keys**.
 
-## kubectl with a kubeconfig file
+?> Set up before November 2026? Rancher moved from `rancher.dropbear-eel.ts.net` to `console.guldentech.com`. Log in
+again with the command above.
 
-If a tool needs a real kubeconfig (for example `helm`), log into Rancher, open the cluster, and click the
-Kubeconfig file button shown below.
+## A kubeconfig file (for helm and other tools)
 
-![dashboard](../_media/dash.png)
+Some tools, such as `helm`, need a real kubeconfig. In Rancher, open the cluster and click the **Kubeconfig file**
+button:
 
-The file works as downloaded, with no edits needed. Save it somewhere private (for example `~/.kube/guldentech.yaml`)
-and point tools at it with `--kubeconfig` or `KUBECONFIG`. It contains a token that expires after 30 days, so treat it
-like a password and download a new one when it stops working.
+![The Kubeconfig file button in Rancher](../_media/dash.png)
 
-## Namespaces
+The file works as downloaded. Save it somewhere private (for example `~/.kube/guldentech.yaml`) and point tools at it
+with `--kubeconfig` or `KUBECONFIG`. It holds a token that expires after 30 days: treat it like a password, and
+download a new one when it stops working.
 
-You can't create namespaces in Rancher: they're set up by GuldenTech together with their limits and network rules.
-Add one with a pull request, see [Making a change](/pages/namespaces?id=making-a-change-pull-request). Once it's merged
-it shows up under your project in Rancher.
+## What you can do
 
-## What your role allows
+You have the **Tenant** role in your project.
 
-You have the **Tenant** role in your project. You can run apps, read logs, open a shell in a pod and manage your own
-Secrets, ConfigMaps, volumes and Roles. You can only look at Ingresses, network policies, quotas and events. You can't
-create namespaces, change network rules or hostnames (those are pull requests, see
-[Namespaces and limits](/pages/namespaces?id=making-a-change-pull-request)), or add people to your project.
+| You can | You can't |
+|---|---|
+| Run apps: Deployments, Services, pods, jobs | Create namespaces (pull request: [Making a change](/pages/namespaces?id=making-a-change)) |
+| Read logs and open a shell in a pod | Write Ingresses or network policies (pull request) |
+| Manage your Secrets, ConfigMaps and volumes | Change quotas (pull request) |
+| Create Roles and RoleBindings, up to your own permissions | Add people to your project (ask us) |
+| Back up and restore your volumes with k8up | |
+| Read Ingresses, network policies, quotas and events | |

@@ -1,42 +1,46 @@
-# Welcome Developers!
+# GuldenTech developer guide
 
-GuldenTech: A one stop shop for your **Platform As A Service** needs.
-
-Welcome to the GuldenTech developer guide. Here we will outline information needed to build and deploy your apps on guldentech infrastructure.
+GuldenTech runs your web apps on Kubernetes. You bring a container image. We provide the cluster, a web console, an
+image registry, CI runners, HTTPS and DNS.
 
 **New here? Start with [Getting started](/pages/getting-started).**
 
-## GuldenTech Stack
+## What's on the platform
 
-| Logo | App | Purpose | Version | 
-| --- | --- | --- | --- |
-| ![logo](https://www.rancher.com/assets/img/favicon.png) | [Rancher](https://console.guldentech.com/) | K8s Console | 2.14.3 |
-| ![logo](https://goharbor.io/favicon.svg) | [Harbor](https://harbor.guldentech.com/) | Container Registry | 2.15.2 |
-| ![logo](https://status.guldentech.com/favicon.svg) | [Status page](https://status.guldentech.com/) | Platform status | — |
-| ![logo](https://k3s.io/img/k3s-logo-light.svg) | [K3s](https://k3s.io) | Lightweight Kubernetes | v1.35.8 |
+| | What it's for |
+|---|---|
+| [Rancher](https://console.guldentech.com/) | Web console and CLI for the cluster: your pods, logs and shells |
+| [Harbor](https://harbor.guldentech.com/) | Private registry for your container images, with vulnerability scans |
+| GitHub Actions runners | Build and deploy from GitHub, inside the cluster ([CI/CD](/pages/ci_cd)) |
+| Cloudflare | HTTPS, DNS and caching in front of every site ([Hostnames and domains](/pages/ingress)) |
+| [Status page](https://status.guldentech.com/) | Platform health, incidents and planned maintenance |
 
-## The Platform
+Underneath is a single-node [k3s](https://k3s.io) cluster. There's no failover: when the node restarts for
+maintenance, your app is down until it's back.
 
-GuldenTech is 100% ran on kubernetes. If you are not familiar with kubernetes there may be a little bit of a learning curve, but we provide an easy to navigate web console that sits on top of kubernetes to help you quickly navigate through your workloads and resources.
+## Who does what
 
-The platform sitting on top of kubernetes is Rancher.
+| You | GuldenTech |
+|---|---|
+| Build your images and push them to Harbor | Runs the cluster, Rancher, Harbor and the runners |
+| Write and apply your Deployments, Services, volumes and Secrets | Merges your pull requests for namespaces, network rules and hostnames |
+| Open those pull requests in `guldentech-k8s` | Moves your domain to Cloudflare and manages its DNS |
+| Set up backups for your volumes | Gives you backup storage |
 
-Namespaces, their limits and network rules, and the hostnames that point at your apps are managed by GuldenTech in a
-single repository, `guldentech-k8s`. You change them with a pull request, and you build, push and deploy the
-app itself. See
-[Getting started](/pages/getting-started) for who does what.
+## Kubernetes words used in this guide
 
-## Onboarding
+| Word | Meaning |
+|---|---|
+| **Namespace** | A folder for one app's resources, with its own limits and network rules |
+| **Deployment** | Runs your container and keeps it running; you change its image to deploy |
+| **Service** | A stable in-cluster address for your pods; hostnames point at it |
+| **Ingress** | Maps a hostname to a Service. We write these for you |
+| **PVC** (volume) | Storage that survives a pod restart |
+| **Secret** | Passwords and keys your app reads, kept out of your image |
 
-To gain access to GuldenTech and be able to deploy applications, please email [guldentechjobs@gmail.com](mailto:guldentechjobs@gmail.com) and provide the following information.
-
-* First name
-* Last name
-* Will you be using our container registry Harbor?
-    * If yes, please provide a password to use in the email
-
-Someone from GuldenTech will reach out and talk about your use case and see if it fits on GuldenTech.
+New to Kubernetes? The official [Kubernetes basics](https://kubernetes.io/docs/tutorials/kubernetes-basics/) tutorial
+covers these in about an hour.
 
 <hr>
 
-![logo](_media/gt-words.jpg)
+![GuldenTech](_media/gt-words.jpg)

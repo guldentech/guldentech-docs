@@ -1,6 +1,6 @@
 # Getting started
 
-How an app gets from your laptop to a public website on GuldenTech.
+This page takes you from nothing to a live website. Each step links to the page with the details.
 
 ```
 visitor  →  Cloudflare  →  tunnel  →  your Service  →  your pods
@@ -9,39 +9,55 @@ visitor  →  Cloudflare  →  tunnel  →  your Service  →  your pods
 Cloudflare answers the visitor (HTTPS, caching), a tunnel carries the request into the cluster, and Kubernetes sends it
 to your app. You never deal with IP addresses or certificates.
 
-Namespaces, network rules and hostnames live in the `guldentech-k8s` repository. You change them with a pull request,
-and an admin merges it. Your own Deployments and Services aren't part of that: you apply them yourself (step 3).
+## 1. Ask for access
 
-## 1. Get onboarded
+Email [guldentechjobs@gmail.com](mailto:guldentechjobs@gmail.com) with:
 
-Email [guldentechjobs@gmail.com](mailto:guldentechjobs@gmail.com) as described on the [home page](/). You get:
+- your name and your **GitHub username** (you log in to Rancher with GitHub)
+- what you want to run, and the hostnames it needs
+- whether you'll deploy from GitHub Actions (if so, see [CI/CD](/pages/ci_cd?id=_1-get-set-up) first)
 
-- a Rancher project, and a login with GitHub ([Rancher](/pages/rancher))
-- a Harbor project and a `robot` user to push and pull images ([Container storage](/pages/container_storage))
+!> Don't send passwords by email. We create your Harbor credentials and send them to you.
+
+We talk through your use case, and if it fits you get:
+
+- a Rancher project and a GitHub login ([Rancher](/pages/rancher))
+- a Harbor project and a `robot` user to push and pull images ([Images](/pages/harbor))
 - an invitation to the **guldentech** GitHub organization, so you can open pull requests
-- your project folder in `guldentech-k8s`, where your namespaces are defined ([Namespaces and limits](/pages/namespaces))
+- a project folder in the `guldentech-k8s` repository, where your namespaces are defined
 
-## 2. Build and push your image
+## 2. Install the Rancher CLI
+
+It runs `kubectl` through Rancher, so you don't need a kubeconfig file. Setup takes two minutes:
+[Rancher CLI](/pages/rancher?id=rancher-cli).
+
+## 3. Build and push your image
 
 ```bash
-docker build -t harbor.guldentech.com/<project>/<app>:<tag> .
 docker login harbor.guldentech.com        # robot user and password
+docker build -t harbor.guldentech.com/<project>/<app>:<tag> .
 docker push harbor.guldentech.com/<project>/<app>:<tag>
 ```
 
-Harbor scans every image you push and lists known vulnerabilities in its web page.
+Harbor scans every image you push for known vulnerabilities ([Images](/pages/harbor)).
 
-## 3. Create your namespace and deploy
+## 4. Create a namespace
 
-Open a pull request that adds your namespace ([Namespaces and limits](/pages/namespaces?id=making-a-change-pull-request)). Once it's merged, create the image pull secret once per namespace ([Container storage](/pages/container_storage)), then apply a
-Deployment and a Service:
+Namespaces are created by pull request, not in Rancher. Add a folder with a `config.yaml` for your app
+([Making a change](/pages/namespaces?id=making-a-change)). If the app calls the internet or another namespace, add that
+to the same file now ([Network rules](/pages/namespaces?id=network-rules)).
+
+## 5. Deploy
+
+Once the pull request is merged, create the image pull secret in the new namespace
+([Pull secret](/pages/harbor?id=pull-secret)), then apply a Deployment and a Service:
 
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: myapp
-  namespace: <your-namespace>
+  namespace: <namespace>
 spec:
   replicas: 1
   selector:
@@ -65,7 +81,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: myapp
-  namespace: <your-namespace>
+  namespace: <namespace>
 spec:
   selector: { app: myapp }
   ports:
@@ -75,21 +91,22 @@ spec:
 
 ```bash
 rancher kubectl apply -f app.yaml
-rancher kubectl -n <your-namespace> get pods
+rancher kubectl -n <namespace> get pods     # wait for STATUS Running
 ```
 
-## 4. Get a hostname
+Need to keep files or a database? Add a volume ([Volumes and backups](/pages/storage)).
 
-Add it to your namespace's `config.yaml` in a pull request, with the Service name and port from step 3. A minute or
-two after it's merged, `https://<hostname>` works. Details, and what to do for your own domain, are in
-[Hostnames and domains](/pages/ingress).
+## 6. Get a hostname
 
-## 5. Deploy automatically
+Open a second pull request that puts a hostname on your Service. A minute or two after it's merged,
+`https://<hostname>` works ([Hostnames and domains](/pages/ingress)).
 
-[CI/CD](/pages/ci_cd) shows how to build, push and roll out from GitHub Actions on our self-hosted runners.
+## 7. Deploy automatically
 
-## When something looks wrong
+Build, push and roll out on every push to `main` from GitHub Actions ([CI/CD](/pages/ci_cd)).
 
-Check [status.guldentech.com](https://status.guldentech.com/), then `rancher kubectl -n <your-namespace> describe pod <pod>`
-and `logs`. A refused or timed-out connection is usually a [network rule](/pages/namespaces?id=network-rules).
-Still stuck? Email [guldentechjobs@gmail.com](mailto:guldentechjobs@gmail.com).
+## 8. Back up your data
+
+If your app has a volume, set up a backup and test a restore ([Backups](/pages/storage?id=backups)).
+
+Something not working? See [Troubleshooting and status](/pages/help).

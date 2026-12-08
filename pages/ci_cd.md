@@ -1,110 +1,42 @@
-# CI/CD
+# CI/CD with GitHub Actions
 
-GuldenTech uses [GitHub Actions](https://docs.github.com/en/actions) for CI/CD, with self-hosted runners running directly on the GuldenTech cluster.
+GuldenTech runs self-hosted GitHub Actions runners inside the cluster. A typical workflow builds your image, pushes it
+to Harbor and rolls out the new version.
 
-Deployments use **in-cluster `kubectl`**: your runner pods authenticate to Kubernetes with their own ServiceAccount,
-scoped by RBAC to the namespaces you allow. There's no Rancher token or kubeconfig stored in GitHub.
+How it fits together:
 
-?> Your pipeline builds, pushes and rolls out your Deployment. It doesn't create namespaces, network rules or
-Ingresses: those come from us (see [Namespaces and limits](/pages/namespaces) and
-[Hostnames and domains](/pages/ingress)).
+- Runners are pods in your **runner namespace**, `<owner>-runners`, where `<owner>` is your GitHub org or account.
+  They start when a job is queued and stop when it's done.
+- Images are built by a rootless **BuildKit** service that we run for you. Runners don't run Docker themselves.
+- To deploy, the runner uses `kubectl` with its own ServiceAccount. You choose which namespaces it may change. There's
+  no kubeconfig or Rancher token stored in GitHub.
 
----
+?> Your workflow builds, pushes and rolls out your Deployment. Namespaces, network rules and hostnames still come from
+pull requests ([Namespaces](/pages/namespaces), [Hostnames](/pages/ingress)).
 
-## Self-Hosted Runners
+## 1. Get set up
 
-Runners are managed centrally via [Actions Runner Controller (ARC)](https://github.com/actions/actions-runner-controller) — you don't need to manage any infrastructure yourself. Once onboarded, your workflows run on the cluster automatically.
+1. Install the **GuldenTech GitHub App** on your org or personal account:
+   [github.com/apps/guldentech](https://github.com/apps/guldentech).
+2. Email [guldentechjobs@gmail.com](mailto:guldentechjobs@gmail.com) your GitHub org or account name and the
+   **Installation ID**, the number at the end of the URL after you install the app:
+   - personal: `https://github.com/settings/installations/<INSTALLATION_ID>`
+   - org: `https://github.com/organizations/<org>/settings/installations/<INSTALLATION_ID>`
+3. We create your runner namespace and your BuildKit service, and tell you when they're ready.
 
-### Getting Onboarded
+## 2. Let the runner deploy
 
-**Step 1 — Install the GuldenTech GitHub App**
-
-Install the app on your org or personal account:
-
-👉 [https://github.com/apps/guldentech](https://github.com/apps/guldentech)
-
-**Step 2 — Email us your details**
-
-Send an email to **guldentechjobs@gmail.com** with:
-- Your GitHub org name or personal account name
-- Your **Installation ID**, found in the URL after installing the app:
-  - Personal: `https://github.com/settings/installations/<INSTALLATION_ID>`
-  - Org: `https://github.com/organizations/<org>/settings/installations/<INSTALLATION_ID>`
-
-**Step 3 — We onboard you**
-
-We'll set up your controller and confirm when you're ready. Your runner namespace will be `<org-or-account>-runners`.
-
-**Step 4 — Deploy your runner resources**
-
-Apply the deploy access (ServiceAccount + RBAC) from the next section first, then create a `RunnerDeployment` and
-`HorizontalRunnerAutoscaler` for each repo you want runners on.
-
-!> Resources **must** be applied to your runner namespace (`<org-or-account>-runners`). The controller only watches that namespace — resources applied elsewhere will be ignored.
-
-```bash
-kubectl apply -f runners.yaml -n <org-or-account>-runners
-```
-
-```yaml
-apiVersion: actions.summerwind.dev/v1alpha1
-kind: RunnerDeployment
-metadata:
-  name: <repo>-runner
-spec:
-  replicas: 1
-  template:
-    spec:
-      repository: <org-or-account>/<repo>
-      serviceAccountName: runner-deployer   # required for deploying, see below
-      dockerEnabled: false                  # images are built by BuildKit, see below
-      labels:
-        - <your-label>
----
-apiVersion: actions.summerwind.dev/v1alpha1
-kind: HorizontalRunnerAutoscaler
-metadata:
-  name: <repo>-runner-autoscaler
-spec:
-  scaleTargetRef:
-    kind: RunnerDeployment
-    name: <repo>-runner
-  minReplicas: 0
-  maxReplicas: 2
-  metrics:
-  - type: TotalNumberOfQueuedAndInProgressWorkflowRuns
-    repositoryNames:
-    - <repo>
-```
-
----
-
-## Deploy Access (RBAC)
-
-Since ARC runners run as pods inside the cluster, they authenticate against the Kubernetes API directly with a
-ServiceAccount. You grant that ServiceAccount namespace-scoped permissions with a `Role` and `RoleBinding`, so
-runners can only touch the namespaces you explicitly allow.
-
-### How it works
-
-1. A `runner-deployer` ServiceAccount lives in your runner namespace
-2. A `Role` in your **app's namespace** defines what the runner may do there
-3. A `RoleBinding` in the app namespace grants that role to the runner ServiceAccount (cross-namespace references are supported)
-4. Your `RunnerDeployment` uses the ServiceAccount (`serviceAccountName: runner-deployer`)
-5. Inside the runner pod, `kubectl` automatically uses the mounted token — no kubeconfig or secret needed
-
-### RBAC resources
-
-Repeat the `Role` + `RoleBinding` pair for each app namespace you want the runner to deploy to.
+The runner gets a ServiceAccount, `runner-deployer`, in your runner namespace. For each app namespace it should deploy
+to, add a `Role` and a `RoleBinding` there:
 
 ```yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: runner-deployer
-  namespace: <org-or-account>-runners
+  namespace: <owner>-runners
 ---
-# Create one Role + RoleBinding per app namespace
+# One Role and RoleBinding per app namespace
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -127,82 +59,89 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: runner-deployer
-    namespace: <org-or-account>-runners
+    namespace: <owner>-runners
 ```
-
-That role is enough to roll out a new image and wait for it (`kubectl set image` + `kubectl rollout status`).
-
-### Existing RunnerDeployments
-
-If you already have a `RunnerDeployment` applied without the ServiceAccount, patch it in place:
 
 ```bash
-kubectl patch runnerdeployment <repo>-runner \
-  -n <org-or-account>-runners \
-  --type=merge \
-  -p '{"spec":{"template":{"spec":{"serviceAccountName":"runner-deployer"}}}}'
+rancher kubectl apply -f deploy-access.yaml
 ```
 
-### Adjust permissions as needed
+That's enough to roll out a new image and wait for it. To do more, add rules:
 
-Expand `rules` based on what your pipelines actually do:
-
-| Resource | apiGroup | Verbs | Use case |
+| Resource | apiGroup | Verbs | For |
 |---|---|---|---|
 | `deployments` | `apps` | `get`, `list`, `watch`, `patch`, `update` | Rolling out a new image and waiting for it |
-| `configmaps` | core | `get`, `create`, `update` | Managing app config |
-| `secrets` | core | `get` | Reading secrets in-pipeline (use sparingly) |
-| `pods` | core | `get`, `list` | Checking pods and logs |
-| `services` | core | `get`, `create`, `patch`, `update` | Exposing app internally |
+| `configmaps` | `""` (core) | `get`, `create`, `update` | Managing app config |
+| `secrets` | `""` (core) | `get` | Reading secrets in a job (use sparingly) |
+| `pods` | `""` (core) | `get`, `list` | Checking pods and logs |
+| `services` | `""` (core) | `get`, `create`, `patch`, `update` | Changing Services |
 
-### What a runner can't be given
+You can only give the runner permissions you have yourself. Ingresses, network policies and namespaces aren't among
+them, so a Role that includes them (a wildcard `*` rule, for example) is refused. Those change by pull request.
 
-You can only grant a runner permissions you hold yourself, and the Tenant role can't write Ingresses, network policies
-or namespaces. A Role that includes them (a wildcard `*` rule, for example) is refused. Those are changed with a pull
-request to `guldentech-k8s`, see [Namespaces and limits](/pages/namespaces?id=making-a-change-pull-request).
+## 3. Add a runner for each repo
 
----
-
-## Building images
-
-Runners don't run Docker-in-Docker. Images are built by a rootless **BuildKit** daemon: ask us to set it up for your
-runner namespace, set `dockerEnabled: false` on your `RunnerDeployment`, and give the Buildx step a remote driver.
-Jobs that run containers themselves (`docker run`, service containers) need GitHub-hosted runners.
+Create a `RunnerDeployment` and an autoscaler for each repository, in your runner namespace:
 
 ```yaml
-      - uses: docker/setup-buildx-action@v3
-        with:
-          driver: remote
-          endpoint: tcp://buildkitd.<tenant>-buildkit.svc.cluster.local:1234
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: RunnerDeployment
+metadata:
+  name: <repo>-runner
+  namespace: <owner>-runners
+spec:
+  template:
+    spec:
+      repository: <owner>/<repo>
+      serviceAccountName: runner-deployer   # lets jobs deploy (step 2)
+      dockerEnabled: false                  # images are built by BuildKit (step 4)
+---
+apiVersion: actions.summerwind.dev/v1alpha1
+kind: HorizontalRunnerAutoscaler
+metadata:
+  name: <repo>-runner-autoscaler
+  namespace: <owner>-runners
+spec:
+  scaleTargetRef:
+    kind: RunnerDeployment
+    name: <repo>-runner
+  minReplicas: 0
+  maxReplicas: 2
+  metrics:
+  - type: TotalNumberOfQueuedAndInProgressWorkflowRuns
+    repositoryNames:
+    - <repo>
 ```
 
----
+```bash
+rancher kubectl apply -f runners.yaml
+```
 
-## Using Runners in Your Workflows
+!> These must go in your runner namespace. The runner controller ignores them anywhere else.
 
-Set `runs-on: [self-hosted]` in your workflow jobs. A typical pipeline builds and pushes an image to Harbor, then
-rolls it out with in-cluster `kubectl`:
+## 4. Write the workflow
+
+Use `runs-on: [self-hosted]` and point Buildx at your BuildKit service. This workflow builds, pushes and deploys on
+every push to `main`:
 
 ```yaml
-name: Build and Deploy
+name: Build and deploy
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
 
 jobs:
   build-and-deploy:
     runs-on: [self-hosted]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
-      - name: Set up Docker Buildx
+      - name: Set up Buildx
         uses: docker/setup-buildx-action@v3
         with:
           driver: remote
-          endpoint: tcp://buildkitd.<tenant>-buildkit.svc.cluster.local:1234
+          endpoint: tcp://buildkitd.<owner>-buildkit.svc.cluster.local:1234   # we send you this address
 
       - name: Log in to Harbor
         uses: docker/login-action@v4
@@ -211,7 +150,7 @@ jobs:
           username: ${{ secrets.HARBOR_USERNAME }}
           password: ${{ secrets.HARBOR_PASSWORD }}
 
-      - name: Build and push image
+      - name: Build and push
         uses: docker/build-push-action@v6
         with:
           push: true
@@ -227,18 +166,22 @@ jobs:
           kubectl -n <app-namespace> rollout status deployment/<deployment> --timeout=5m
 ```
 
-?> Tag images with the commit SHA rather than `latest`, so each deploy is a real change Kubernetes rolls out and you
-can tell which commit is running.
+Tagging with the commit SHA makes every deploy a real change, and shows which commit is running.
 
----
+## 5. Add the Harbor secrets
 
-## Repo Secrets
+In your repo, go to **Settings → Secrets and variables → Actions** and add your Harbor robot user:
 
-Only Harbor credentials are needed. Add them under your repo's **Settings → Secrets and variables → Actions**:
-
-| Secret Name | Description |
+| Secret | Value |
 |---|---|
-| `HARBOR_USERNAME` | Harbor robot user name — used to authenticate image push/pull |
+| `HARBOR_USERNAME` | Harbor robot user name |
 | `HARBOR_PASSWORD` | Harbor robot user password |
 
-> Ask a GuldenTech admin or email **guldentechjobs@gmail.com** if you need help retrieving these.
+Those are the only secrets you need. Deploy access comes from the ServiceAccount.
+
+## Limits
+
+- **No Docker inside jobs.** Steps that run containers (`docker run`, service containers, container actions) need
+  GitHub-hosted runners (`runs-on: ubuntu-latest`). Building images works, through BuildKit.
+- **Jobs can wait.** A runner usually starts a minute or two after a job is queued. Your runner namespace has a memory
+  quota, so when many jobs run at once, the rest wait in GitHub's queue until a runner finishes.

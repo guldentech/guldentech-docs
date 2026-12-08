@@ -1,8 +1,12 @@
-- [Getting started](pages/getting-started.md)
-- [Rancher](pages/rancher.md)
-- [Namespaces and limits](pages/namespaces.md)
-- [Hostnames and domains](pages/ingress.md)
-- [CI/CD](pages/ci_cd.md)
-- [Container Storage](pages/container_storage.md)
-- [Storage](pages/storage.md)
-- [Alerting](pages/alerting.md)
+- **Start here**
+  - [Overview](/)
+  - [Getting started](pages/getting-started.md)
+- **Guides**
+  - [Rancher and the CLI](pages/rancher.md)
+  - [Images (Harbor)](pages/harbor.md)
+  - [Hostnames and domains](pages/ingress.md)
+  - [CI/CD with GitHub Actions](pages/ci_cd.md)
+  - [Volumes and backups](pages/storage.md)
+- **Reference**
+  - [Namespaces and network rules](pages/namespaces.md)
+  - [Troubleshooting and status](pages/help.md)
