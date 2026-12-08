@@ -27,6 +27,14 @@ Add a line to your `config.yaml` for each connection your app needs:
 
 ## Making a change
 
+```mermaid
+flowchart LR
+  F[Fork guldentech-k8s] --> E[Edit your config.yaml]
+  E --> PR[Open a pull request]
+  PR --> M{Admin merges}
+  M --> C([Live in a minute or two])
+```
+
 1. **Fork** [guldentech/guldentech-k8s](https://github.com/guldentech/guldentech-k8s) (you're invited to the
    organization when onboarded).
 2. Edit `clusters/gt-production-1/<your-project>/<namespace>/config.yaml`. For a new namespace, create the folder;

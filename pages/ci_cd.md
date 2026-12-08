@@ -3,6 +3,15 @@
 Self-hosted runners inside the cluster build your image, push it to Harbor and deploy it. They start when a job is
 queued, and no cluster credentials are stored in GitHub.
 
+```mermaid
+flowchart LR
+  G([git push]) --> R[Runner]
+  R -->|build| B[BuildKit]
+  B -->|push| H[(Harbor)]
+  R -->|kubectl set image| D[Your Deployment]
+  H -.->|pull| D
+```
+
 ## 1. Get set up
 
 1. Install the [GuldenTech GitHub App](https://github.com/apps/guldentech) on your org or account.
