@@ -9,4 +9,4 @@
   - [Volumes and backups](pages/storage.md)
 - **Reference**
   - [Namespaces and network rules](pages/namespaces.md)
-  - [Troubleshooting and status](pages/help.md)
+  - [Troubleshooting](pages/help.md)

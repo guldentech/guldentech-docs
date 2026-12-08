@@ -1,48 +1,28 @@
 # Images (Harbor)
 
-[Harbor](https://harbor.guldentech.com/) is GuldenTech's private container registry. Your images live there, and the
-cluster pulls them from there.
-
-## Your project and robot user
-
-When you're onboarded you get a Harbor **project** (`harbor.guldentech.com/<project>/...`) and a **robot user** that
-can push and pull images in it. Use the robot user for `docker login`, CI and the cluster's pull secret.
+[Harbor](https://harbor.guldentech.com/) holds your images. You get a project and a **robot user** for pushing and
+pulling.
 
 ```bash
-docker login harbor.guldentech.com        # robot user and password
-docker build -t harbor.guldentech.com/<project>/<app>:<tag> .
+docker login harbor.guldentech.com
 docker push harbor.guldentech.com/<project>/<app>:<tag>
 ```
 
-?> Tag images with something that changes on every build, such as the commit SHA, rather than reusing `latest`. Then
-every deploy is a real change, and you can tell which version is running.
+Use a new tag for every build (the commit SHA works well), not `latest`.
 
 ## Pull secret
 
-Your pods need a pull secret to download images from Harbor. Create it once in each namespace that runs your images:
+Create it once in each namespace, so pods can pull your images. Keep the single quotes: robot names contain `$`.
 
 ```bash
-rancher kubectl create secret docker-registry guldentech-harbor-registry \
+rancher kubectl -n <namespace> create secret docker-registry guldentech-harbor-registry \
     --docker-server=harbor.guldentech.com \
-    --docker-username='<robot-user>' \
-    --docker-password='<robot-password>' \
-    -n <namespace>
+    --docker-username='<robot-user>' --docker-password='<robot-password>'
 ```
 
-Keep the single quotes: robot user names contain a `$`. Then reference it from your pods:
+Then add `imagePullSecrets: [{ name: guldentech-harbor-registry }]` to your pod spec.
 
-```yaml
-spec:
-  imagePullSecrets:
-    - name: guldentech-harbor-registry
-```
+## Vulnerability scans
 
-Without it, pods stay in `ImagePullBackOff`.
-
-## Vulnerability scanning
-
-Harbor scans every image when you push it, and rescans everything daily, for known vulnerabilities. Open your project
-in Harbor and click an image tag to see the result, with the package and the version that fixes each finding. Most
-findings go away when you rebuild on a newer base image.
-
-Scanning only reports. It never blocks a push or a deploy.
+Harbor scans every image on push and daily. Click an image tag in Harbor to see what it found and which version fixes
+it; rebuilding on a newer base image fixes most. Scans never block anything.
