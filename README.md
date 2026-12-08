@@ -11,15 +11,6 @@ runners, HTTPS and DNS.
 | [Harbor](https://harbor.guldentech.com/) | Your private image registry |
 | [Status page](https://status.guldentech.com/) | Platform health and maintenance |
 
-How a visitor reaches your app:
-
-```mermaid
-flowchart LR
-  V([Visitor]) -->|HTTPS| CF[Cloudflare<br/>TLS, cache]
-  CF -->|tunnel| S[Your Service]
-  S --> P[Your pods]
-```
-
 It all runs on one server, so there's no failover: during maintenance your app is down until the server is back.
 
 <hr>

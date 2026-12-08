@@ -3,6 +3,13 @@
 Hostnames are added by pull request ([Making a change](/pages/namespaces?id=making-a-change)), not by creating an
 Ingress yourself.
 
+```mermaid
+flowchart LR
+  V([Visitor]) -->|HTTPS| CF[Cloudflare<br/>TLS, cache]
+  CF -->|tunnel| S[Your Service]
+  S --> P[Your pods]
+```
+
 ## Publish a hostname
 
 Deploy your Service first, then make two edits in one pull request.
