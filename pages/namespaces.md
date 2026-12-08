@@ -1,60 +1,49 @@
-# Namespaces and limits
+# Namespaces and network rules
 
-Each app lives in a Kubernetes **namespace** inside your Rancher project. Every namespace starts from the same
-safe defaults. You can't create namespaces or change these rules in Rancher. They live in the `guldentech-k8s` repository, and you
-change them with a pull request that a GuldenTech admin merges. Only these settings go through a pull request. Your
-Deployments, Services and app code are yours: you apply them yourself, and nobody reviews or merges them.
+Each app gets its own namespace. Namespaces, their limits and network rules live in the `guldentech-k8s` repository:
+you change them with a pull request. Your Deployments and Services you apply yourself.
 
 ## Defaults
 
-| What | Default |
+| | |
 |---|---|
-| Pod security | `baseline`: no privileged containers, host networking or ports, or `hostPath` volumes |
-| Default limits | A container that sets no resources gets 50m CPU / 64Mi memory requested and a 512Mi memory limit |
-| Quota (per namespace) | 1 CPU and 1Gi memory requested, 2Gi memory limits, 10 pods, 10 volumes, 50Gi storage |
-| Network | Deny everything, then allow DNS and traffic between pods in the same namespace |
-
-Set `resources` on your containers. A pod that asks for more than the quota allows is refused with a clear message in
-`kubectl describe`.
+| Quota per namespace | 1 CPU and 1Gi memory requested, 2Gi memory limits, 10 pods, 50Gi storage |
+| Containers without `resources` | 50m CPU / 64Mi requested, 512Mi limit |
+| Pod security | No privileged containers, host networking or `hostPath` |
+| Network | Everything blocked except DNS and traffic inside the namespace |
 
 ## Network rules
 
-Because everything is denied by default, a connection your app needs may be blocked until it's allowed. These are the
-exceptions a namespace can have (each is one line in its `config.yaml`, see below):
+Add a line to your `config.yaml` for each connection your app needs:
 
-| You need | Add to `config.yaml` |
+| You need | Add |
 |---|---|
-| Your app calls the internet (an API, a package download) | `allowInternet: true` (public addresses only; never the home network) |
-| Your app talks to another namespace (a database, Harbor, RustFS) | `allowTo: [that-namespace]` |
-| Another namespace calls your app | `allowFrom: [that-namespace]` |
-| Your app uses the Kubernetes API (an operator, a controller) | `allowApiServer: true` |
-| Visitors reach your site | `allowFrom: [cloudflare-tunnel-ingress]`, see [Hostnames and domains](/pages/ingress) |
+| Calls to the internet | `allowInternet: true` |
+| Calls to another namespace | `allowTo: [other]`, plus `allowFrom: [yours]` in the other's file |
+| A website | see [Hostnames](/pages/ingress) |
+| Backups | see [Backups](/pages/storage?id=backups) |
 
-?> A pod that has just started can be refused for up to a minute, until the cluster learns its address. If a
-connection fails right after a deploy, wait a minute and try again before changing anything.
+?> Right after a deploy, a new pod can be refused for up to a minute. Wait before changing rules.
 
-## Making a change (pull request)
+## Making a change
 
-You need a GitHub account in the **guldentech** organization (we invite you when you're onboarded). The repository,
-[guldentech/guldentech-k8s](https://github.com/guldentech/guldentech-k8s), is private and you can't push to it
-directly, so you propose changes from a fork.
+```mermaid
+flowchart LR
+  F[Fork guldentech-k8s] --> E[Edit your config.yaml]
+  E --> PR[Open a pull request]
+  PR --> M{Admin merges}
+  M --> C([Live in a minute or two])
+```
 
-1. **Fork** `guldentech/guldentech-k8s` on GitHub.
-2. In your fork, edit your namespace's file, `clusters/gt-production-1/<your-project>/<namespace>/config.yaml`. Only
-   list what differs from the defaults. For a **new namespace**, create the folder and the file:
-   ```yaml
-   networkPolicies: {}
-   ```
-   Then add what the app needs, for example:
+1. **Fork** [guldentech/guldentech-k8s](https://github.com/guldentech/guldentech-k8s) (you're invited to the
+   organization when onboarded).
+2. Edit `clusters/gt-production-1/<your-project>/<namespace>/config.yaml`. For a new namespace, create the folder;
+   the folder name is the namespace name. List only what differs from the defaults:
    ```yaml
    allowInternet: true            # my app calls api.example.com
-   allowTo: [rustfs]              # and stores files in RustFS
-   quota: { limits.memory: 4Gi }  # more memory than the default quota
+   quota: { limits.memory: 4Gi }  # more memory
+   networkPolicies: {}
    ```
-3. **Open a pull request** against `guldentech/guldentech-k8s`. Say what you changed and why.
-4. A GuldenTech admin checks that it only changes your namespace's settings, and merges it. When it's merged,
-   the change is applied to the cluster within a minute or two.
+3. **Open a pull request** saying what and why. An admin merges it, and it's live a minute or two later.
 
-`<your-project>` is the folder named after your Rancher project, and `<namespace>` your namespace's name; look at a
-neighbouring folder for an example. Only change files under your own project folder: a pull request that touches another
-project or the shared files at the top (`defaults.yaml`, `main.tf`, the workflows) won't be merged.
+Only change your own project folder, plus the two shared lists the Hostnames and Backups pages mention.
